@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://www.gstatic.com; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app; font-src 'none'; object-src 'none'; worker-src 'none'; frame-src https://*.firebaseapp.com; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#000000"><title>Backrooms</title>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://www.gstatic.com; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app wss://backrooms-coop.backrooms-weretender.workers.dev; font-src 'none'; object-src 'none'; worker-src 'none'; frame-src https://*.firebaseapp.com; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#000000"><title>Backrooms</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif;color:#f1e7a8;touch-action:none;user-select:none;-webkit-user-select:none}
 #v{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;image-rendering:auto}
@@ -6470,6 +6470,7 @@ window.COOP = {
       appId: '1:521197203845:web:5fcec1c13f8794e02454ec'
     },
     sdkVersion: '10.12.2',
+    workerUrl: 'wss://backrooms-coop.backrooms-weretender.workers.dev',
     poseHz: 10,
     worldHz: 5,
     interpDelay: 140,
@@ -6507,6 +6508,9 @@ window.COOP = {
     if (!n) n = 'Игрок' + (100 + Math.floor(Math.random() * 900));
     return cleanName(n);
   }
+  function lastRoom() { try { var j = JSON.parse(localStorage.getItem('coop_last') || 'null'); return j && j.code && Date.now() - (j.t || 0) < 6 * 3600 * 1000 ? j : null; } catch (e) { return null; } }
+  function saveLast(code, name) { try { localStorage.setItem('coop_last', JSON.stringify({ code: code, name: name, t: Date.now() })); } catch (e) {} }
+  function clearLast() { try { localStorage.removeItem('coop_last'); } catch (e) {} }
   function setName(n) {
     n = cleanName(n);
     try { localStorage.setItem('coop_name', n); } catch (e) {}
@@ -6625,7 +6629,7 @@ window.COOP = {
     if (U.ov) return;
     var st = el('style', 'coop-style'); st.textContent = CSS; document.head.appendChild(st);
     U.hud = el('div', 'coop-hud', 'coop-hud');
-    U.hud.onclick = function () { if (C.status !== 'playing') showLobby(); };
+    U.hud.onclick = function () { showLobby(); };
     U.toasts = el('div', 'coop-toasts');
     U.ov = el('div', 'coop-lobby', 'coop-ov'); U.ov.style.display = 'none';
     var p = el('div', 'coop-panel', 'coop-panel');
@@ -6685,7 +6689,17 @@ window.COOP = {
     var rc = el('div', null, 'coop-row');
     U.create = el('button', 'coop-create', 'coop-btn', 'Создать'); U.back2 = el('button', null, 'coop-btn', '');
     U.create.style.flex = '1'; rc.appendChild(U.create); U.vMake.appendChild(rc);
-    U.menu.appendChild(r1); U.menu.appendChild(U.vFind); U.menu.appendChild(U.vMake); U.menu.appendChild(U.err);
+    U.contRow = el('div', null, 'coop-row'); U.cont = el('button', 'coop-cont', 'coop-btn coop-big', '');
+    U.cont.style.flex = 'none'; U.cont.style.width = '100%'; U.contRow.style.display = 'none'; U.contRow.appendChild(U.cont);
+    U.cont.onclick = function () {
+      var l = lastRoom(); if (!l) { updCont(); return; }
+      U.err.textContent = '';
+      C.joinRoom(l.code, U.name.value || l.name).catch(function (e) {
+        U.err.textContent = e.message;
+        if (/не найдена|закрыта/i.test(e.message)) { clearLast(); updCont(); }
+      });
+    };
+    U.menu.appendChild(r1); U.menu.appendChild(U.contRow); U.menu.appendChild(U.vFind); U.menu.appendChild(U.vMake); U.menu.appendChild(U.err);
 
     U.room = el('div', 'coop-room'); U.room.style.display = 'none';
     U.roomCode = el('div', 'coop-roomcode', 'coop-title');
@@ -6694,7 +6708,8 @@ window.COOP = {
     U.ready = el('button', 'coop-ready', 'coop-btn', 'Готов');
     U.start = el('button', 'coop-start', 'coop-btn', 'Начать игру');
     U.leave = el('button', 'coop-leave', 'coop-btn', 'Выйти');
-    r3.appendChild(U.ready); r3.appendChild(U.start); r3.appendChild(U.leave);
+    U.resume = el('button', 'coop-resume', 'coop-btn', '▶ Продолжить игру'); U.resume.style.display = 'none';
+    r3.appendChild(U.resume); r3.appendChild(U.ready); r3.appendChild(U.start); r3.appendChild(U.leave);
     U.chat = el('div', 'coop-chatlog', 'coop-chat');
     var r4 = el('div', null, 'coop-row');
     U.chatIn = el('input', 'coop-chatin', 'coop-in'); U.chatIn.maxLength = 200; U.chatIn.placeholder = 'Сообщение…'; stopKeys(U.chatIn);
@@ -6735,7 +6750,11 @@ window.COOP = {
     U.roomCode.onclick = function () { try { navigator.clipboard.writeText(S.code); toast('Код скопирован'); } catch (e) {} };
     U.ready.onclick = function () { C.setReady(!(S.me && S.me.ready)); };
     U.start.onclick = function () { C.startGame(); };
-    U.leave.onclick = function () { C.leave(); };
+    U.leave.onclick = function () {
+      if (C.status === 'playing' && !window.confirm('Выйти из игры? Вы покинете комнату.')) return;
+      C.leave();
+    };
+    U.resume.onclick = function () { hideLobby(); };
     renderLobby(); renderHud();
   }
   function showLobby(msg, view) {
@@ -6769,7 +6788,7 @@ window.COOP = {
     U.menu.style.display = inRoom ? 'none' : '';
     U.room.style.display = inRoom ? '' : 'none';
     U.create.disabled = U.join.disabled = C.status === 'connecting';
-    if (!inRoom) { U.title.textContent = U.view === 'make' ? 'Создать лобби' : 'Найти лобби'; renderHud(); return; }
+    if (!inRoom) { U.title.textContent = U.view === 'make' ? 'Создать лобби' : 'Найти лобби'; updCont(); renderHud(); return; }
     U.title.textContent = 'Лобби';
     U.roomCode.textContent = 'Код лобби: ' + S.code + '  (нажмите, чтобы скопировать)';
     try { var _dn = diffNames(); U.roomInfo.textContent = (S.meta && S.meta.open ? 'Открытое' : 'Закрытое') + ' лобби · Сложность: ' + (_dn[S.meta && typeof S.meta.diff === 'number' ? S.meta.diff : 1] || '?'); } catch (e) {}
@@ -6803,7 +6822,16 @@ window.COOP = {
     U.wait.style.display = C.isHost ? 'none' : '';
     U.start.style.display = C.isHost ? '' : 'none';
     U.start.disabled = C.status === 'playing';
+    U.resume.style.display = C.status === 'playing' ? '' : 'none';
+    U.start.style.display = (C.isHost && C.status !== 'playing') ? '' : 'none';
+    U.leave.textContent = C.status === 'playing' ? 'Выйти из игры' : 'Выйти из лобби';
     renderHud();
+  }
+  function updCont() {
+    if (!U.cont) return;
+    var l = lastRoom();
+    U.contRow.style.display = l && !S.code ? '' : 'none';
+    if (l) U.cont.textContent = '↩  Продолжить игру · ' + l.code;
   }
 
   /* ---------- Firebase ---------- */
@@ -6848,6 +6876,7 @@ window.COOP = {
   function setStatus(s) { C.status = s; renderHud(); renderLobby(); if (S.code && (s === 'lobby' || s === 'playing')) setTimeout(voiceBoot, 0); }
 
   function cleanup() {
+    wsClose();
     voiceStop();
     S.unsubs.forEach(function (u) { try { u(); } catch (e) {} });
     S.unsubs = [];
@@ -6862,6 +6891,7 @@ window.COOP = {
   function closed(msg) {
     var F = S.F, code = S.code;
     if (!code) return;
+    clearLast();
     S.leaving = true;
     var pr = F.ref(S.db, 'rooms/' + code + '/players/' + S.uid);
     cleanup();
@@ -6949,11 +6979,13 @@ window.COOP = {
     r.voice = !!v.voice; setTimeout(voiceSync, 30);
     var f = +v.flags | 0, t = now(), dead = !!(f & 16);
     if (r.ovr && t < r.ovr.until) dead = r.ovr.v;
-    r.b.push({
-      t: t, x: +v.x || 0, y: +v.y || 0, yaw: +v.yaw || 0, pitch: +v.pitch || 0,
-      floor: v.floor | 0, f: f, dead: dead
-    });
-    if (r.b.length > 20) r.b.shift();
+    if (!(r.wsT && t - r.wsT < 1500)) {
+      r.b.push({
+        t: t, x: +v.x || 0, y: +v.y || 0, yaw: +v.yaw || 0, pitch: +v.pitch || 0,
+        floor: v.floor | 0, f: f, dead: dead
+      });
+      if (r.b.length > 20) r.b.shift();
+    }
     if (isNew) {
       if (t > S.quiet) toast(nm + ' вошёл');
       notifyRemote();
@@ -7354,6 +7386,88 @@ window.COOP = {
     }
   }
 
+  /* ---------- Worker: позиции, мир, события ---------- */
+  function wsSend(m) {
+    var w = S.ws;
+    if (!S.wsOk || !w || w.readyState !== 1) return false;
+    try { w.send(JSON.stringify(m)); return true; } catch (e) { return false; }
+  }
+  function wsClose() {
+    S.wsOk = false; S.wsWant = false;
+    if (S.wsRt) { clearTimeout(S.wsRt); S.wsRt = null; }
+    if (S.wsPing) { clearInterval(S.wsPing); S.wsPing = null; }
+    var w = S.ws; S.ws = null;
+    if (w) { try { w.onopen = w.onmessage = w.onclose = w.onerror = null; w.close(); } catch (e) {} }
+  }
+  function wsOpen() {
+    wsClose();
+    if (!C.config.workerUrl || typeof WebSocket === 'undefined') return;
+    S.wsWant = true; S.wsTry = 0; wsConnect();
+  }
+  function wsConnect() {
+    if (!S.wsWant || !S.code) return;
+    var w, u = C.config.workerUrl.replace(/\/$/, '') + '/room/' + S.code + '?uid=' + encodeURIComponent(S.uid) + '&name=' + encodeURIComponent(S.me ? S.me.name : 'Игрок');
+    try { w = new WebSocket(u); } catch (e) { warn(e); return; }
+    S.ws = w;
+    w.onopen = function () {
+      if (S.ws !== w) return;
+      S.wsOk = true; S.wsTry = 0; S.lw = {};
+      if (S.wsPing) clearInterval(S.wsPing);
+      S.wsPing = setInterval(function () { wsSend({ t: 'ping', c: now() }); }, 2000);
+      wsSend({ t: 'ping', c: now() });
+    };
+    w.onmessage = function (e) {
+      if (S.ws !== w) return;
+      var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (!m || typeof m.t !== 'string') return;
+      if (m.t === 'poses' && m.d) { for (var id in m.d) wsPose(id, m.d[id]); }
+      else if (m.t === 'world') wsWorld(m.d);
+      else if (m.t === 'hello') wsWorld(m.world);
+      else if (m.t === 'ev') wsEv(m);
+      else if (m.t === 'pong') { var d = now() - (+m.c || 0); if (d >= 0 && d < 10000) C.ping = C.ping ? Math.round(C.ping * 0.7 + d * 0.3) : Math.round(d); }
+      else if (m.t === 'full') toast('Сервер: комната заполнена', true);
+    };
+    w.onclose = function () {
+      if (S.ws !== w) return;
+      S.wsOk = false; S.ws = null;
+      if (S.wsPing) { clearInterval(S.wsPing); S.wsPing = null; }
+      if (S.wsWant && S.code) { S.wsTry++; S.wsRt = setTimeout(wsConnect, Math.min(8000, 800 * S.wsTry)); }
+    };
+    w.onerror = function () {};
+  }
+  function wsPose(id, v) {
+    if (id === S.uid || !v || typeof v !== 'object') return;
+    var r = S.rem[id]; if (!r) return;
+    var t = now(), f = +v.flags | 0, dead = !!(f & 16);
+    r.wsT = t;
+    if (r.ovr && t < r.ovr.until) dead = r.ovr.v;
+    r.b.push({ t: t, x: +v.x || 0, y: +v.y || 0, yaw: +v.yaw || 0, pitch: +v.pitch || 0, floor: v.floor | 0, f: f, dead: dead });
+    if (r.b.length > 20) r.b.shift();
+  }
+  function setPath(o, parts, v) {
+    var i, k;
+    for (i = 0; i < parts.length; i++) if (parts[i] === '__proto__' || parts[i] === 'constructor' || parts[i] === 'prototype') return;
+    for (i = 0; i < parts.length - 1; i++) {
+      k = parts[i];
+      if (!o[k] || typeof o[k] !== 'object') { if (v === null) return; o[k] = {}; }
+      o = o[k];
+    }
+    k = parts[parts.length - 1];
+    if (v === null) delete o[k]; else o[k] = v;
+  }
+  function wsWorld(d) {
+    if (!d || typeof d !== 'object') return;
+    for (var k in d) setPath(S.world, String(k).split('/'), d[k] === undefined ? null : d[k]);
+    S.wd = true;
+  }
+  function wsEv(m) {
+    var e = m.d, by = typeof m.from === 'string' ? m.from : '';
+    if (!e || typeof e !== 'object' || typeof e.type !== 'string' || !by || by === S.uid) return;
+    var ev = { type: e.type.slice(0, 24), id: typeof e.id === 'string' ? e.id : '', by: by, data: e.data === undefined ? null : e.data };
+    trackDown(ev);
+    try { S.ad.applyEvent(ev); } catch (x) { warn(x); }
+  }
+
   /* ---------- отправка ---------- */
   function sendPose(t) {
     var l;
@@ -7368,6 +7482,7 @@ window.COOP = {
     p.t = Math.round(t) % 1e9;
     for (var k in p) S.me[k] = p[k];
     C.stats.poseBytes = JSON.stringify(p).length; C.stats.poseSent++;
+    if (wsSend({ t: 'pose', d: p })) return;
     var t0 = now(), measure = !S.pingBusy;
     if (measure) S.pingBusy = true;
     S.F.update(rr('players/' + S.uid), p).then(function () {
@@ -7387,6 +7502,7 @@ window.COOP = {
     for (k in S.lw) if (!(k in f)) { d[k] = null; any = true; }
     if (!any) return;
     S.lw = f; C.stats.worldSent++;
+    if (wsSend({ t: 'world', d: d })) return;
     S.F.update(rr('world'), d).catch(function (e) { S.lw = {}; warn(e); });
   }
 
@@ -7443,11 +7559,12 @@ window.COOP = {
   }
   function enter(code, host, name) {
     var F = S.F;
-    S.code = code;
+    S.code = code; saveLast(code, name);
     S.me = { name: name, ready: !!host, x: 0, y: 0, yaw: 0, pitch: 0, floor: 0, flags: 0, t: 0 };
     var pr = rr('players/' + S.uid);
     return F.onDisconnect(pr).remove().then(function () { return F.set(pr, S.me); }).then(function () {
       attach();
+      wsOpen();
       return code;
     });
   }
@@ -7572,6 +7689,7 @@ window.COOP = {
   };
   C.leave = function () {
     if (!S.code) return Promise.resolve();
+    clearLast();
     var F = S.F, code = S.code, host = C.isHost;
     var room = F.ref(S.db, 'rooms/' + code), pr = F.ref(S.db, 'rooms/' + code + '/players/' + S.uid);
     S.leaving = true;
@@ -7601,13 +7719,13 @@ window.COOP = {
       }
     }
     trackDown(ev);
-    try { S.F.push(rr('events'), ev).catch(warn); } catch (e) { warn(e); return false; }
+    try { if (!wsSend({ t: 'ev', d: ev })) S.F.push(rr('events'), ev).catch(warn); } catch (e) { warn(e); return false; }
     return true;
   };
   C.tick = function (dt) {
     if (!S.ad || !S.code) return;
     var t = now();
-    if (C.status === 'playing' && S.conn !== false) {
+    if (C.status === 'playing' && (S.conn !== false || S.wsOk)) {
       if (t - S.tp >= 1000 / C.config.poseHz) { S.tp = t; sendPose(t); }
       if (C.isHost) {
         if (t - S.tw >= 1000 / C.config.worldHz) { S.tw = t; sendWorld(); }
